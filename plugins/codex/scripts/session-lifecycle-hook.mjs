@@ -40,18 +40,38 @@ function shellEscape(value) {
   return `'${String(value).replace(/'/g, `'\"'\"'`)}'`;
 }
 
-function appendEnvVar(name, value) {
-  if (!process.env.CLAUDE_ENV_FILE || value == null || value === "") {
+// SessionStart fires again on every resume, compaction and /clear, and Claude Code
+// keeps the same CLAUDE_ENV_FILE for the session, so appending unconditionally adds
+// another copy of each line every time; skip a line the file already holds.
+function appendEnvLine(line) {
+  const envFile = process.env.CLAUDE_ENV_FILE;
+  if (!envFile) {
     return;
   }
-  fs.appendFileSync(process.env.CLAUDE_ENV_FILE, `export ${name}=${shellEscape(value)}\n`, "utf8");
+  let existing = "";
+  try {
+    existing = fs.readFileSync(envFile, "utf8");
+  } catch {
+    // No file yet: write the line.
+  }
+  if (existing.split("\n").includes(line)) {
+    return;
+  }
+  fs.appendFileSync(envFile, `${line}\n`, "utf8");
+}
+
+function appendEnvVar(name, value) {
+  if (value == null || value === "") {
+    return;
+  }
+  appendEnvLine(`export ${name}=${shellEscape(value)}`);
 }
 
 function appendEnvPath(dir) {
-  if (!process.env.CLAUDE_ENV_FILE || !dir) {
+  if (!dir) {
     return;
   }
-  fs.appendFileSync(process.env.CLAUDE_ENV_FILE, `export PATH="${dir}:$PATH"\n`, "utf8");
+  appendEnvLine(`export PATH="${dir}:$PATH"`);
 }
 
 function getHelpText() {
