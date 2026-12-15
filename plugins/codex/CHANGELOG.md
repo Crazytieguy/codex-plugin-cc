@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.26
+
+- The SessionStart hook no longer adds another copy of its `export` lines to `CLAUDE_ENV_FILE` each time SessionStart fires. It fires again on every resume, compaction and `/clear` while the session keeps the same env file, so long sessions had built up dozens of copies of `CODEX_COMPANION_SESSION_ID`, `CODEX_COMPANION_DATA_DIR`, `CLAUDE_PROJECT_DIR` and the `PATH` entry, repeated in front of every Bash command and prepending the scripts directory to `PATH` once per copy. A line already in the file is now skipped.
+
 ## 1.0.25
 
 - Review prompts gain an Independence rule, ported from the gpt-6-astra-tuned reviewer agents: claims in the `adversarial-review` focus text or in a reviewed plan are verified against the repository rather than trusted, while user-relayed requirements and decisions are taken as given. The `plan-review-followup` re-check verifies fixes against the revised plan and repository, not the plan's own claim.

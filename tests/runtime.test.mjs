@@ -604,6 +604,47 @@ for (const source of ["resume", "fork"]) {
   });
 }
 
+// SessionStart fires again on every resume, compaction and /clear while the
+// session keeps the same env file, so repeated runs must not add more copies.
+test("session start hook writes each env line once across repeated SessionStart events", () => {
+  const repo = makeTempDir();
+  const envFile = path.join(makeTempDir(), "claude-env.sh");
+  fs.writeFileSync(envFile, "", "utf8");
+  const pluginDataDir = makeTempDir();
+
+  const runHook = (sessionId, source) => {
+    const result = run("node", [SESSION_HOOK, "SessionStart"], {
+      cwd: repo,
+      env: cleanEnv({
+        CLAUDE_ENV_FILE: envFile,
+        CLAUDE_PLUGIN_DATA: pluginDataDir
+      }),
+      input: JSON.stringify({
+        hook_event_name: "SessionStart",
+        session_id: sessionId,
+        cwd: repo,
+        source
+      })
+    });
+    assert.equal(result.status, 0, result.stderr);
+  };
+
+  runHook("sess-current", "resume");
+  const afterFirst = fs.readFileSync(envFile, "utf8");
+  runHook("sess-current", "compact");
+  runHook("sess-current", "resume");
+  assert.equal(fs.readFileSync(envFile, "utf8"), afterFirst);
+
+  // A changed value is still written, so the newest value wins when sourced.
+  runHook("sess-other", "resume");
+  const lines = fs.readFileSync(envFile, "utf8").trimEnd().split("\n");
+  assert.deepEqual(lines.filter((line) => line.startsWith("export CODEX_COMPANION_SESSION_ID=")), [
+    "export CODEX_COMPANION_SESSION_ID='sess-current'",
+    "export CODEX_COMPANION_SESSION_ID='sess-other'"
+  ]);
+  assert.equal(lines.filter((line) => line.startsWith("export PATH=")).length, 1);
+});
+
 test("session start hook emits status output on stdout for source=startup", () => {
   const repo = makeTempDir();
   const envFile = path.join(makeTempDir(), "claude-env.sh");
